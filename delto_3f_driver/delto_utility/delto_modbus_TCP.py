@@ -12,7 +12,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 '''
 default values
 IP = '169.254.186.72'
-PORT = 10000
+PORT = 502
 SUBNET_MASK = '255.255.255.0'
 DEFAULT_GATEWAY = '192.168.1.1'
 '''
