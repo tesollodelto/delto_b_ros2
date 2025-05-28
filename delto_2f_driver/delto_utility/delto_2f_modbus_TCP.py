@@ -13,7 +13,7 @@ from delto_utility.delto_2f_enum import Delto2FCoils, Delto2FHoldingRegisters, D
 '''
 default values
 IP = '169.254.186.72'
-PORT = 10000
+PORT = 502
 SUBNET_MASK = '255.255.255.0'
 DEFAULT_GATEWAY = '192.168.1.1'
 '''
