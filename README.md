@@ -36,7 +36,7 @@ The DG3FB (Delto 3F Gripper B type) with firmware version 2.x or higher uses a d
 
 For DG3FB (firmware 2.x+), please use [DELTO\_M\_ROS2](https://github.com/Tesollo-Delto/DELTO_M_ROS2) and refer to the example script [dg3fb.py](https://github.com/Tesollo-Delto/DELTO_M_ROS2/blob/humble/dg_sdk_ros2_bridge/example/dg3fb.py).
 
-The new SDK and ROS2 bridge are fully supported (Linux and ROS2 integration).
+The new SDK and ROS2 bridge are supported.
 
 
 ## Packages in the Repository:
