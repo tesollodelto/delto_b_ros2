@@ -30,7 +30,13 @@ Check also [Delto 2F Gripper](https://en.tesollo.com/DG-2F)
   </tr>
 </table>
 
+## ⚠️ Notice: DG3FB (Firmware v2.x or higher)
 
+The DG3FB (Delto 3F Gripper B type) with firmware version 2.x or higher uses a different communication protocol and is not compatible with this repository.
+
+For DG3FB (firmware 2.x+), please use [DELTO\_M\_ROS2](https://github.com/Tesollo-Delto/DELTO_M_ROS2) and refer to the example script [dg3fb.py](https://github.com/Tesollo-Delto/DELTO_M_ROS2/blob/humble/dg_sdk_ros2_bridge/example/dg3fb.py).
+
+The new SDK and ROS2 bridge are fully supported (Linux and ROS2 integration).
 
 
 ## Packages in the Repository:
