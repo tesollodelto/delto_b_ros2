@@ -20,6 +20,7 @@ from moveit_configs_utils.launch_utils import (
     DeclareBooleanLaunchArg,
 )
 
+
 def launch_setup(moveit_config):
     """
     Launches a self contained demo
@@ -61,8 +62,8 @@ def launch_setup(moveit_config):
     #     )
 
     # Given the published joint states, publish tf for the robot links
-    #delto_3f_driver 
-    
+    # delto_3f_driver
+
     ld.add_action(
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -111,17 +112,19 @@ def launch_setup(moveit_config):
         )
     )
 
-    # ld.add_action(
-    #     IncludeLaunchDescription(
-    #         PythonLaunchDescriptionSource(
-    #             str(moveit_config.package_path / "launch/spawn_controllers.launch.py")
-    #         ),
-    #     )
-    # )
+    ld.add_action(
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                str(moveit_config.package_path /
+                    "launch/spawn_controllers.launch.py")
+            ),
+        )
+    )
 
     return ld
 
 
 def generate_launch_description():
-    moveit_config = MoveItConfigsBuilder("delto_gripper_3f", package_name="delto_3f_moveit").to_moveit_configs()
+    moveit_config = MoveItConfigsBuilder(
+        "delto_gripper_3f", package_name="delto_3f_moveit").to_moveit_configs()
     return launch_setup(moveit_config)

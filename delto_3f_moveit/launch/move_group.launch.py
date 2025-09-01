@@ -61,9 +61,9 @@ def generate_launch_description():
         executable="move_group",
         commands_file=str(moveit_config.package_path / "launch" / "gdb_settings.gdb"),
         output="screen",
-        remappings=[
-            ("/joint_states", "/gripper/joint_states"),
-        ],
+        # remappings=[
+        #     ("/joint_states", "/gripper/joint_states"),
+        # ],
         parameters=move_group_params,
         extra_debug_args=["--debug"],
         # Set the display variable, in case OpenGL code is used internally

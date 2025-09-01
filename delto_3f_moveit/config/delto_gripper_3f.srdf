@@ -9,24 +9,27 @@
     <!--JOINTS: When a joint is specified, the child link of that joint (which will always exist) is automatically included-->
     <!--CHAINS: When a chain is specified, all the links along the chain (including endpoints) are included in the group. Additionally, all the joints that are parents to included links are also included. This means that joints along the chain and the parent joint of the base link are included in the group-->
     <!--SUBGROUPS: Groups can also be formed by referencing to already defined group names-->
-    <group name="delto">
+    <group name="delto_F1">
         <joint name="F1M1"/>
         <joint name="F1M2"/>
         <joint name="F1M3"/>
         <joint name="F1M4"/>
         <joint name="TIP1"/>
+    </group>
+       <group name="delto_F2">
         <joint name="F2M1"/>
         <joint name="F2M2"/>
         <joint name="F2M3"/>
         <joint name="F2M4"/>
         <joint name="TIP2"/>
+    </group>
+       <group name="delto_F3">
         <joint name="F3M1"/>
         <joint name="F3M2"/>
         <joint name="F3M3"/>
         <joint name="F3M4"/>
         <joint name="TIP3"/>
     </group>
-
     <disable_collisions link1="F1_01" link2="delto_base_link" reason="Never"/>
     <disable_collisions link1="F2_01" link2="delto_base_link" reason="Never"/>
     <disable_collisions link1="F3_01" link2="delto_base_link" reason="Never"/>

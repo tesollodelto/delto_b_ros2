@@ -44,14 +44,11 @@ namespace delto_3f_driver
             //     joint.name.c_str());
             //     return CallbackReturn::ERROR;
             //     }
-            RCLCPP_ERROR(
-                rclcpp::get_logger("SystemInterface"), " '%d' needs a %s command interface.",
-                joint.command_interfaces.size(), joint.command_interfaces[0].name.c_str());
-
+            
             if (joint.command_interfaces[0].name != hardware_interface::HW_IF_EFFORT) {
             RCLCPP_ERROR(
-                rclcpp::get_logger("SystemInterface"), "Joint '%s' needs a %s command interface.",
-                joint.name.c_str(), hardware_interface::HW_IF_POSITION);
+                rclcpp::get_logger("SystemInterface"), "Joint '%s' needs a %s command interface, but has %s.",
+                joint.name.c_str(), hardware_interface::HW_IF_EFFORT, joint.command_interfaces[0].name.c_str());
             return CallbackReturn::ERROR;
             }
 

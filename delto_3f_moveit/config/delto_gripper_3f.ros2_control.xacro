@@ -10,86 +10,92 @@
 -->
 
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- <xacro:include filename="$(find delto_description)/urdf/delto_gripper_3f.urdf" /> -->
+
     <xacro:macro name="delto_gripper_3f_ros2_control" params="name initial_positions_file">
         <xacro:property name="initial_positions" value="${load_yaml(initial_positions_file)['initial_positions']}"/>
+         <link name="base_link" />
 
-        <ros2_control name="${name}" type="system">
-            <hardware>
-                <!-- By default, set up controllers for simulation. This won't work on real hardware -->
-                <plugin>mock_components/GenericSystem</plugin>
-            </hardware>
-            <joint name="F1M1">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F1M1']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F1M2">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F1M2']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F1M3">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F1M3']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F1M4">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F1M4']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F2M1">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F2M1']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F2M2">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F2M2']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F2M3">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F2M3']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F2M4">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F2M4']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F3M1">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F3M1']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F3M2">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F3M2']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F3M3">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F3M3']}</param>
-                </state_interface>
-            </joint>
-            <joint name="F3M4">
-                <command_interface name="position"/>
-                <state_interface name="position">
-                  <param name="initial_value">${initial_positions['F3M4']}</param>
-                </state_interface>
-            </joint>
+    <joint name="base_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="delto_base_link"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+        <ros2_control name="delto_3f_driver" type="system">
+        <hardware>
+            <plugin>delto_3f_driver/SystemInterface</plugin>
+            <param name="delto_ip">169.254.186.72</param>
+            <param name="delto_port">502</param>
+            <param name="p_gain">1</param>
+            <param name="d_gain">2</param>
+        </hardware>
+
+        <!-- Finger 1 joints -->
+        <joint name="F1M1">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F1M2">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F1M3">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F1M4">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+
+        <!-- Finger 2 joints -->
+        <joint name="F2M1">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F2M2">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F2M3">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F2M4">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+
+        <!-- Finger 3 joints -->
+        <joint name="F3M1">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F3M2">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F3M3">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <joint name="F3M4">
+            <command_interface name="effort"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+
 
         </ros2_control>
     </xacro:macro>
