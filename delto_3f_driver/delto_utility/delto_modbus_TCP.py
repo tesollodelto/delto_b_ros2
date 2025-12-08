@@ -190,7 +190,7 @@ class Communication:
     def get_grasp_mode(self):
 
         with self.lock:
-            mode = self.client.read_input_registers(address=Delto3FHoldingRegisters.GRASP_MODE.value,
+            mode = self.client.read_holding_registers(address=Delto3FHoldingRegisters.GRASP_MODE.value,
                                                     count=1,
                                                     slave=self.slaveID).registers
 
