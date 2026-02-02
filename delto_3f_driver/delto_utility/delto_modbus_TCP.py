@@ -1,5 +1,5 @@
 from delto_utility.delto_3f_enum import Delto3F, Delto3FCoils, Delto3FHoldingRegisters, Delto3FInputRegisters
-from pymodbus.client.tcp import ModbusTcpClient
+from pymodbus.client import ModbusTcpClient
 import rclpy
 import sys
 import os
@@ -64,6 +64,55 @@ class Communication:
 
         # self.client.close()
 
+    def get_all_input_registers(self):
+        """Read all input registers at once (address 0-25)
+        
+        Returns:
+            dict: Dictionary containing:
+                - 'product_id': int
+                - 'firmware_version': int
+                - 'position': list[float] (12 values in degrees)
+                - 'current': list[int] (12 values, electric current)
+        """
+        if self.dummy:
+            return {
+                'product_id': 0,
+                'firmware_version': 0,
+                'position': [0.0] * 12,
+                'current': [0] * 12
+            }
+        
+        with self.lock:
+            # Read all 26 input registers at once (address 0-25)
+            response = self.client.read_input_registers(
+                address=0,
+                count=26,
+                slave=self.slaveID
+            )
+            
+            if response.isError():
+                raise Exception(f"Failed to read input registers: {response}")
+            
+            registers = response.registers
+            
+            # Parse position data (address 2-13)
+            position = []
+            for i in range(12):
+                val = registers[2 + i]
+                # Convert unsigned to signed and scale
+                val = (val if val < 32768 else val - 65536) / 10.0
+                position.append(val)
+            
+            # Parse current data (address 14-25)
+            current = list(registers[14:26])
+            
+            return {
+                'product_id': registers[0],
+                'firmware_version': registers[1],
+                'position': position,
+                'current': current
+            }
+
     def get_position(self):
 
         if self.dummy:
@@ -96,7 +145,7 @@ class Communication:
     def get_high_force(self):
 
         with self.lock:
-            high_force = self.client.read_input_registers(address=Delto3FInputRegisters.HIGH_FORCE.value,
+            high_force = self.client.read_input_registers(address=Delto3FInputRegisters.IO_HIGH_FORCE.value,
                                                           count=1,
                                                           slave=self.slaveID).registers
         return high_force[0]
@@ -104,7 +153,7 @@ class Communication:
     def get_low_force(self):
 
         with self.lock:
-            low_force = self.client.read_input_registers(address=Delto3FInputRegisters.LOW_FORCE.value,
+            low_force = self.client.read_input_registers(address=Delto3FInputRegisters.IO_LOW_FORCE.value,
                                                          count=1,
                                                          slave=self.slaveID).registers
         return low_force[0]
@@ -310,20 +359,76 @@ class Communication:
                 address=Delto3FHoldingRegisters.MOTOR1_FIXED_POSITION.value, values=position, slave=self.slaveID)
 
     def load_pose(self, pose_index: int):
-        """_summary_
+        """Load saved pose and move gripper to that position
         accessible from firmware version 1.5 or higher
         """
         with self.lock:
             self.client.write_register(
                 address=Delto3FHoldingRegisters.MOTION_LOAD.value, value=pose_index, slave=self.slaveID)
 
-    def save_pose(self, pose_index: int):
-        """_summary_
+    def save_current_pose(self, pose_index: int):
+        """Save current gripper position to specified index (1-30)
+        Uses MOTION_SAVE register (70)
         accessible from firmware version 1.5 or higher
         """
         with self.lock:
             self.client.write_register(
-                address=Delto3FHoldingRegisters.SAVE_TARGET_POSE.value, value=pose_index, slave=self.slaveID)
+                address=Delto3FHoldingRegisters.MOTION_SAVE.value, value=pose_index, slave=self.slaveID)
+
+    def save_target_pose(self, pose_index: int):
+        """Save target position to specified index (1-30)
+        Uses SAVE_TARGET_POSITION register (108)
+        accessible from firmware version 1.5 or higher
+        """
+        with self.lock:
+            self.client.write_register(
+                address=Delto3FHoldingRegisters.SAVE_TARGET_POSITION.value, value=pose_index, slave=self.slaveID)
+
+    def write_coil(self, address: int, value: bool):
+        """Write a single coil value
+        
+        Args:
+            address: Coil address (0: MOVING_AVERAGE_FILTER, 1: GRASP, 2: JOINT_CUSTOM_MODE, 3: EEPROM_WRITE)
+            value: True or False
+        """
+        with self.lock:
+            self.client.write_coil(address=address, value=value, slave=self.slaveID)
+
+    def set_moving_average_filter(self, enable: bool):
+        """Enable/disable moving average filter"""
+        with self.lock:
+            self.client.write_coil(
+                address=Delto3FCoils.MOVING_AVERAGE_FILTER.value,
+                value=enable,
+                slave=self.slaveID
+            )
+
+    def set_grasp_torque(self, torque: int):
+        """Set grasp torque value"""
+        with self.lock:
+            self.client.write_register(
+                address=Delto3FHoldingRegisters.GRASP_TORQUE.value,
+                value=torque,
+                slave=self.slaveID
+            )
+
+    def set_io_low_torque(self, torque: int):
+        """Set IO low torque value"""
+        with self.lock:
+            self.client.write_register(
+                address=Delto3FHoldingRegisters.IO_LOW_TORQUE.value,
+                value=torque,
+                slave=self.slaveID
+            )
+
+    def set_io_high_torque(self, torque: int):
+        """Set IO high torque value"""
+        with self.lock:
+            self.client.write_register(
+                address=Delto3FHoldingRegisters.IO_HIGH_TORQUE.value,
+                value=torque,
+                slave=self.slaveID
+            )
 
 
 '''
