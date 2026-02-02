@@ -89,7 +89,91 @@ sudo apt install ros-humble-ros2-control ros-humble-ros2-controllers
 
 ## How to use Delto Gripper
 
-Delto_3f_driver subscribes to the topic /gripper_cmd and /target_joint.
+Launch the driver with your gripper's IP and port:
+```bash
+ros2 launch delto_3f_driver delto_3f_bringup.launch.py delto_ip:=169.254.186.72 delto_port:=10000
+```
+
+### ROS2 Topics
+
+#### Published Topics (Gripper → ROS2)
+
+| Topic | Type | Description |
+|-------|------|-------------|
+| `gripper/joint_states` | `sensor_msgs/JointState` | Current joint positions (12 joints) |
+| `gripper/electric_current` | `std_msgs/Int16MultiArray` | Motor electric current for each joint (12 values) |
+| `gripper/response/gain` | `std_msgs/Int16MultiArray` | PID gain response |
+| `gripper/response/grasp_mode` | `std_msgs/Int32` | Current grasp mode response |
+
+#### Subscribed Topics (ROS2 → Gripper)
+
+| Topic | Type | Description |
+|-------|------|-------------|
+| `gripper/target_joint` | `std_msgs/Float32MultiArray` | Target joint positions (12 values) |
+| `gripper/grasp` | `std_msgs/Bool` | Enable/disable grasp mode |
+| `gripper/grasp_mode` | `std_msgs/Int32` | Set grasp mode (1-6) |
+| `gripper/fixed_joint` | `std_msgs/Int16MultiArray` | Set fixed joint positions |
+| `gripper/write_register` | `std_msgs/Int16MultiArray` | Write raw Modbus register [address, value] |
+| `gripper/request/gain` | `std_msgs/Int16MultiArray` | Request PID gain values |
+
+#### Pose Teaching Topics
+
+| Topic | Type | Description |
+|-------|------|-------------|
+| `gripper/save_current_pose` | `std_msgs/Int32` | Save current gripper position to slot (1-30) |
+| `gripper/save_target_pose` | `std_msgs/Int32` | Save target position to slot (1-30) |
+| `gripper/load_pose` | `std_msgs/Int32` | Load and move to saved pose (1-30) |
+
+#### Control Topics
+
+| Topic | Type | Description |
+|-------|------|-------------|
+| `gripper/set_free` | `std_msgs/Bool` | Enable/disable free mode (hand teaching) |
+| `gripper/rom_write` | `std_msgs/Bool` | Write settings to EEPROM |
+| `gripper/moving_average_filter` | `std_msgs/Bool` | Enable/disable moving average filter |
+| `gripper/set_step` | `std_msgs/Int32` | Set motion step value |
+| `gripper/set_grasp_torque` | `std_msgs/Int32` | Set grasp torque (0-200) [0.1 N] |
+| `gripper/set_io_low_torque` | `std_msgs/Int32` | Set IO low torque threshold |
+| `gripper/set_io_high_torque` | `std_msgs/Int32` | Set IO high torque threshold |
+| `gripper/set_coil` | `std_msgs/Int16MultiArray` | Generic coil control [address, value(0/1)] |
+
+#### Network Configuration Topics
+
+| Topic | Type | Description |
+|-------|------|-------------|
+| `gripper/set_ip` | `std_msgs/String` | Set gripper IP address (e.g., "192.168.1.100") |
+| `gripper/set_subnet_mask` | `std_msgs/String` | Set subnet mask (e.g., "255.255.255.0") |
+| `gripper/set_gateway` | `std_msgs/String` | Set gateway address |
+
+#### Action Server
+
+| Action | Type | Description |
+|--------|------|-------------|
+| `delto_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory` | Joint trajectory action for MoveIt integration |
+
+### Example: Pose Teaching Workflow
+
+```bash
+# Terminal 1: Start the driver
+ros2 launch delto_3f_driver delto_3f_bringup.launch.py
+
+# Terminal 2: Enable free mode for hand teaching
+ros2 topic pub --once /gripper/set_free std_msgs/Bool "data: true"
+
+# Move the gripper by hand to desired position...
+
+# Save current position to slot 1
+ros2 topic pub --once /gripper/save_current_pose std_msgs/Int32 "data: 1"
+
+# Disable free mode
+ros2 topic pub --once /gripper/set_free std_msgs/Bool "data: false"
+
+# Write to EEPROM (persistent storage)
+ros2 topic pub --once /gripper/rom_write std_msgs/Bool "data: true"
+
+# Later, load the saved pose
+ros2 topic pub --once /gripper/load_pose std_msgs/Int32 "data: 1"
+```
 
 - Check this [Delto Driver](https://github.com/Tesollo-Delto/DELTO_ROS2/tree/main/delto_3f_driver)
 

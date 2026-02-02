@@ -117,6 +117,7 @@ install(DIRECTORY delto_utility
 
 install(PROGRAMS
   ${PROJECT_NAME}/delto_3f_driver.py
+  scripts/pose_teaching_example.py
   DESTINATION lib/${PROJECT_NAME}/
 )
 

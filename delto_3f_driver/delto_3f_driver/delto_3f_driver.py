@@ -16,7 +16,7 @@ from rclpy.node import Node
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSHistoryPolicy
 
-from std_msgs.msg import Int32, Bool, Float32MultiArray, Int16MultiArray
+from std_msgs.msg import Int32, Bool, Float32MultiArray, Int16MultiArray, String, Empty
 from sensor_msgs.msg import JointState
 from trajectory_msgs.msg import JointTrajectoryPoint
 from control_msgs.action import FollowJointTrajectory
@@ -43,7 +43,7 @@ class DeltoROSDriver(Node):
             lifespan=Duration(seconds=1),
             history=QoSHistoryPolicy.KEEP_LAST)
         
-        self.declare_parameter('ip', "169.254.186.62")
+        self.declare_parameter('ip', "169.254.186.72")
         self.declare_parameter('port', 10000)
         self.declare_parameter('slaveID', 1)
         self.declare_parameter('dummy', False)
@@ -52,6 +52,9 @@ class DeltoROSDriver(Node):
         self.current_joint_state = [0.0]*12
         self.target_joint_state = [0.0]*12
         self.fixed_joint_state = [0]*12
+        self.electric_current = [0]*12  # Motor electric current
+        self.product_id = 0
+        self.firmware_version = 0
 
         self.joint_state_feedback = JointTrajectoryPoint()
         self.vel = []
@@ -90,8 +93,8 @@ class DeltoROSDriver(Node):
 
         self.joint_state_timer = self.create_timer(
             1/self.publish_rate, self.timer_callback)
-        self.read_joint_timer = self.create_timer(
-            1/self.publish_rate, self.read_joint_callback)
+        self.read_data_timer = self.create_timer(
+            1/self.publish_rate, self.read_all_data_callback)
         self.fixed_joint_sub = self.create_subscription(
             Int16MultiArray, 'gripper/fixed_joint', self.fixed_joint_callback, qos_profile=qos_profile)
         self.set_gain_sub = self.create_subscription(
@@ -99,29 +102,311 @@ class DeltoROSDriver(Node):
         self.gain_pub = self.create_publisher(
             Int16MultiArray, 'gripper/response/gain', qos_profile=qos_profile)
         
+        # Electric current publisher
+        self.electric_current_pub = self.create_publisher(
+            Int16MultiArray, 'gripper/electric_current', qos_profile=qos_profile)
+        
         self.load_pose_sub = self.create_subscription(
             Int32, 'gripper/load_pose', self.load_pose_callback, qos_profile=qos_profile)
-        self.save_pose_sub = self.create_subscription(
-            Int32, 'gripper/save_pose', self.save_pose_callback, qos_profile=qos_profile)
+        self.save_current_pose_sub = self.create_subscription(
+            Int32, 'gripper/save_current_pose', self.save_current_pose_callback, qos_profile=qos_profile)
+        self.save_target_pose_sub = self.create_subscription(
+            Int32, 'gripper/save_target_pose', self.save_target_pose_callback, qos_profile=qos_profile)
+        
+        # Force publishers (disabled - HIGH_FORCE/LOW_FORCE registers not defined in enum)
+        # self.high_force_pub = self.create_publisher(
+        #     Int32, 'gripper/high_force', qos_profile=qos_profile)
+        # self.low_force_pub = self.create_publisher(
+        #     Int32, 'gripper/low_force', qos_profile=qos_profile)
+        # self.force_timer = self.create_timer(
+        #     1/self.publish_rate, self.force_publish_callback)
+        
+        # Coil control subscriptions
+        self.set_free_sub = self.create_subscription(
+            Bool, 'gripper/set_free', self.set_free_callback, qos_profile=qos_profile)
+        self.rom_write_sub = self.create_subscription(
+            Bool, 'gripper/rom_write', self.rom_write_callback, qos_profile=qos_profile)
+        self.moving_avg_filter_sub = self.create_subscription(
+            Bool, 'gripper/moving_average_filter', self.moving_avg_filter_callback, qos_profile=qos_profile)
+        
+        # Grasp mode request/response
+        self.get_grasp_mode_sub = self.create_subscription(
+            Empty, 'gripper/request/grasp_mode', self.get_grasp_mode_callback, qos_profile=qos_profile)
+        self.grasp_mode_pub = self.create_publisher(
+            Int32, 'gripper/response/grasp_mode', qos_profile=qos_profile)
+        
+        # Network settings subscriptions
+        self.set_ip_sub = self.create_subscription(
+            String, 'gripper/set_ip', self.set_ip_callback, qos_profile=qos_profile)
+        self.set_subnet_mask_sub = self.create_subscription(
+            String, 'gripper/set_subnet_mask', self.set_subnet_mask_callback, qos_profile=qos_profile)
+        self.set_gateway_sub = self.create_subscription(
+            String, 'gripper/set_gateway', self.set_gateway_callback, qos_profile=qos_profile)
+        
+        # Motion step subscription
+        self.set_step_sub = self.create_subscription(
+            Int32, 'gripper/set_step', self.set_step_callback, qos_profile=qos_profile)
+        
+        # Grasp torque subscription
+        self.set_grasp_torque_sub = self.create_subscription(
+            Int32, 'gripper/set_grasp_torque', self.set_grasp_torque_callback, qos_profile=qos_profile)
+        
+        # IO torque subscriptions
+        self.set_io_low_torque_sub = self.create_subscription(
+            Int32, 'gripper/set_io_low_torque', self.set_io_low_torque_callback, qos_profile=qos_profile)
+        self.set_io_high_torque_sub = self.create_subscription(
+            Int32, 'gripper/set_io_high_torque', self.set_io_high_torque_callback, qos_profile=qos_profile)
+        
+        # Generic coil control subscription
+        # Int16MultiArray: [address, value(0 or 1)]
+        self.set_coil_sub = self.create_subscription(
+            Int16MultiArray, 'gripper/set_coil', self.set_coil_callback, qos_profile=qos_profile)
 
         self.reconnect_timer = self.create_timer(1.0, self.reconnect_callback)
         self.reconnect_attempts = 0
         self.max_reconnect_attempts = 100
     
     def load_pose_callback(self, msg):
-        
+        """Load saved pose and move gripper to that position (1-30)"""
         if msg.data < 1 or msg.data > 30:
-            self.get_logger().error("pose index out of range")
+            self.get_logger().error("pose index out of range (1-30)")
+            return
             
-        self.delto_client.load_pose(msg.data)
+        try:
+            self.delto_client.load_pose(msg.data)
+            self.get_logger().info(f"Load pose {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to load pose: {e}")
+            self.is_connected = False
         
-    def save_pose_callback(self, msg):
-        
-        if msg.data< 1 or msg.data > 30:
-            self.get_logger().error("pose index out of range")
+    def save_current_pose_callback(self, msg):
+        """Save current gripper position to specified index (1-30)"""
+        if msg.data < 1 or msg.data > 30:
+            self.get_logger().error("pose index out of range (1-30)")
             return
         
-        self.delto_client.save_pose(msg.data)
+        try:
+            self.delto_client.save_current_pose(msg.data)
+            self.get_logger().info(f"Save current pose to {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to save current pose: {e}")
+            self.is_connected = False
+    
+    def save_target_pose_callback(self, msg):
+        """Save target position to specified index (1-30)"""
+        if msg.data < 1 or msg.data > 30:
+            self.get_logger().error("pose index out of range (1-30)")
+            return
+        
+        try:
+            self.delto_client.save_target_pose(msg.data)
+            self.get_logger().info(f"Save target pose to {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to save target pose: {e}")
+            self.is_connected = False
+    
+    # ==================== Data Read Callback ====================
+    def read_all_data_callback(self):
+        """Read all input registers at once and store in variables"""
+        if self.reconnect_attempts > 1:
+            return
+        
+        if not self.is_connected:
+            return
+        
+        try:
+            data = self.delto_client.get_all_input_registers()
+            
+            # Store position data (convert degrees to radians)
+            self.current_joint_state = [float(self._deg2rad(x)) for x in data['position']]
+            
+            # Store electric current data
+            self.electric_current = data['current']
+            
+            # Store firmware info
+            self.product_id = data['product_id']
+            self.firmware_version = data['firmware_version']
+            
+        except Exception as e:
+            self.get_logger().error(f"Failed to read data: {e}")
+            self.is_connected = False
+            return
+    
+    # ==================== Coil Control Callbacks ====================
+    def set_free_callback(self, msg: Bool):
+        """Set joint custom mode (free mode)"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_free(msg.data)
+            self.get_logger().info(f"Set free mode: {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set free mode: {e}")
+            self.is_connected = False
+    
+    def rom_write_callback(self, msg: Bool):
+        """Write current settings to EEPROM"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        if msg.data:
+            try:
+                self.delto_client.rom_write()
+                self.get_logger().info("EEPROM write successful")
+            except Exception as e:
+                self.get_logger().error(f"Failed to write EEPROM: {e}")
+                self.is_connected = False
+    
+    def moving_avg_filter_callback(self, msg: Bool):
+        """Enable/disable moving average filter"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_moving_average_filter(msg.data)
+            self.get_logger().info(f"Moving average filter: {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set moving average filter: {e}")
+            self.is_connected = False
+    
+    # ==================== Grasp Mode Callbacks ====================
+    def get_grasp_mode_callback(self, msg: Empty):
+        """Get current grasp mode and publish response"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            mode = self.delto_client.get_grasp_mode()
+            mode_msg = Int32()
+            mode_msg.data = mode[0] if mode else 0
+            self.grasp_mode_pub.publish(mode_msg)
+        except Exception as e:
+            self.get_logger().error(f"Failed to get grasp mode: {e}")
+            self.is_connected = False
+    
+    # ==================== Network Settings Callbacks ====================
+    def set_ip_callback(self, msg: String):
+        """Set gripper IP address (requires EEPROM write and restart)"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_ip(msg.data)
+            self.get_logger().info(f"IP set to: {msg.data} (requires rom_write and restart)")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set IP: {e}")
+            self.is_connected = False
+    
+    def set_subnet_mask_callback(self, msg: String):
+        """Set gripper subnet mask (requires EEPROM write and restart)"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_subnet_mask(msg.data)
+            self.get_logger().info(f"Subnet mask set to: {msg.data} (requires rom_write and restart)")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set subnet mask: {e}")
+            self.is_connected = False
+    
+    def set_gateway_callback(self, msg: String):
+        """Set gripper gateway (requires EEPROM write and restart)"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_gate_way(msg.data)
+            self.get_logger().info(f"Gateway set to: {msg.data} (requires rom_write and restart)")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set gateway: {e}")
+            self.is_connected = False
+    
+    # ==================== Motion & Torque Callbacks ====================
+    def set_step_callback(self, msg: Int32):
+        """Set motion step value"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.set_motion_step(msg.data)
+            self.get_logger().info(f"Motion step set to: {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set motion step: {e}")
+            self.is_connected = False
+    
+    def set_grasp_torque_callback(self, msg: Int32):
+        """Set grasp torque value"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_grasp_torque(msg.data)
+            self.get_logger().info(f"Grasp torque set to: {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set grasp torque: {e}")
+            self.is_connected = False
+    
+    def set_io_low_torque_callback(self, msg: Int32):
+        """Set IO low torque value"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_io_low_torque(msg.data)
+            self.get_logger().info(f"IO low torque set to: {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set IO low torque: {e}")
+            self.is_connected = False
+    
+    def set_io_high_torque_callback(self, msg: Int32):
+        """Set IO high torque value"""
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        try:
+            self.delto_client.set_io_high_torque(msg.data)
+            self.get_logger().info(f"IO high torque set to: {msg.data}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set IO high torque: {e}")
+            self.is_connected = False
+    
+    # ==================== Generic Coil Control ====================
+    def set_coil_callback(self, msg: Int16MultiArray):
+        """Generic coil write access
+        
+        msg.data format: [address, value]
+        - address: Coil address (0: MOVING_AVERAGE_FILTER, 1: GRASP, 2: JOINT_CUSTOM_MODE, 3: EEPROM_WRITE)
+        - value: 0 (False) or 1 (True)
+        """
+        if not self.is_connected:
+            self.get_logger().error("Connection lost")
+            return
+        
+        if len(msg.data) != 2:
+            self.get_logger().error("Invalid coil data format. Expected [address, value]")
+            return
+        
+        address = msg.data[0]
+        value = bool(msg.data[1])
+        
+        try:
+            self.delto_client.write_coil(address, value)
+            self.get_logger().info(f"Coil {address} set to: {value}")
+        except Exception as e:
+            self.get_logger().error(f"Failed to set coil: {e}")
+            self.is_connected = False
         
     def reconnect_callback(self):
         if not self.is_connected:
@@ -182,22 +467,6 @@ class DeltoROSDriver(Node):
         self.is_connected = is_connected
         
         return is_connected
-        
-    # Publish joint state
-    def read_joint_callback(self):
-        if self.reconnect_attempts > 1:
-            return
-        
-        if self.is_connected == False:
-            # self.get_logger().error("(read_joint_callback) Connection lost")
-            return
-        try:
-            position_tmp = self.get_position()
-            self.current_joint_state = [float(self._deg2rad(x)) for x in position_tmp]
-        except Exception as e:
-            self.get_logger().error("Failed to read joint state: {0}".format(e))
-            self.is_connected = False
-            return
         
     def write_register_callback(self, msg):
         
@@ -305,6 +574,16 @@ class DeltoROSDriver(Node):
         
         if self.is_connected:
             self.joint_state_publisher()
+            self.electric_current_publisher()
+    
+    def electric_current_publisher(self):
+        """Publish electric current data"""
+        if not self.electric_current:
+            return
+        current_msg = Int16MultiArray()
+        # Convert unsigned 16-bit to signed 16-bit
+        current_msg.data = [int(x) if x < 32768 else int(x) - 65536 for x in self.electric_current]
+        self.electric_current_pub.publish(current_msg)
 
 
     def goal_callback(self, goal_request):
